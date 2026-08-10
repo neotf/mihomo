@@ -2741,6 +2741,43 @@ listeners:
     #   dC5jb20AAA==
     #   -----END ECH KEYS-----
 
+  - name: masque-in-1
+    type: masque
+    port: 10822 # 支持使用ports格式，例如200,302 or 200,204,401-429,501-503
+    listen: 0.0.0.0
+    # rule: sub-rule-name1 # 默认使用 rules，如果未找到 sub-rule 则直接使用 rules
+    # proxy: proxy # 如果不为空则直接将该入站流量交由指定 proxy 处理 (当 proxy 不为空时，这里的 proxy 名称必须合法，否则会出错)
+    # 使用 Proxy-Authorization 头认证；不填 users 则回退到顶层 authentication，填写空数组则关闭认证
+    users:
+      - username: 1
+        password: 9d0cb9d0-964f-4ef6-897d-6c6b3ccf9e68
+    certificate: ./server.crt # 证书 PEM 格式，或者 证书的路径
+    private-key: ./server.key # 证书对应的私钥 PEM 格式，或者私钥路径
+    network: ["tcp", "udp"] # tcp 提供 http1.1+http2，udp 提供 http3
+    congestion-controller: bbr # 仅 http3
+    # cwnd: 0 # 仅 http3
+    # bbr-profile: "" # Available: "standard", "conservative", "aggressive". Default: "standard"
+    # 提供三档代理语义，均按标准实现，客户端用同一个端口即可：
+    #   CONNECT                                            -> TCP，普通 HTTPS 代理客户端即可使用
+    #   CONNECT-UDP (RFC 9298)                             -> UDP
+    #     /.well-known/masque/udp/{target_host}/{target_port}/
+    #   CONNECT-IP  (RFC 9484)                             -> IP 隧道，暂未实现，返回 501
+    #     /.well-known/masque/ip/{target}/{ipproto}/
+    # 注意：为了让 CONNECT-UDP 能在 http2 上工作，mihomo 会全局开启 HTTP/2 的扩展 CONNECT
+    # (RFC 8441)。副作用是浏览器会改用扩展 CONNECT 去建立 WebSocket，而
+    # external-controller-tls 的 WebSocket 接口只实现了 HTTP/1.1 Upgrade，
+    # 因此经 external-controller-tls 访问的网页面板会失去实时流量/日志/连接推送。
+    # 下面两项为mTLS配置项，如果client-auth-type设置为 "verify-if-given" 或 "require-and-verify" 则client-auth-cert必须不为空
+    # client-auth-type: "" # 可选值：""、"request"、"require-any"、"verify-if-given"、"require-and-verify"
+    # client-auth-cert: string # 证书 PEM 格式，或者 证书的路径
+    # 如果填写则开启ech（可由 mihomo generate ech-keypair <明文域名> 生成）
+    # ech-key: |
+    #   -----BEGIN ECH KEYS-----
+    #   ACATwY30o/RKgD6hgeQxwrSiApLaCgU+HKh7B6SUrAHaDwBD/g0APwAAIAAgHjzK
+    #   madSJjYQIf9o1N5GXjkW4DEEeb17qMxHdwMdNnwADAABAAEAAQACAAEAAwAIdGVz
+    #   dC5jb20AAA==
+    #   -----END ECH KEYS-----
+
   # 注意，listeners中的tun仅提供给高级用户使用，普通用户应使用顶层配置中的tun
   - name: tun-in-1
     type: tun

@@ -17,11 +17,8 @@ import (
 	"github.com/metacubex/mihomo/log"
 
 	"github.com/metacubex/http"
-	"github.com/metacubex/quic-go/quicvarint"
 	"github.com/yosida95/uritemplate/v3"
 )
-
-const h2DatagramCapsuleType uint64 = 0
 
 const (
 	ipv4HeaderLen = 20
@@ -114,11 +111,7 @@ func dialH2(ctx context.Context, rt http.RoundTripper, template *uritemplate.Tem
 		return nil, rsp, fmt.Errorf("connect-ip: server responded with %d", rsp.StatusCode)
 	}
 
-	stream := &h2DatagramStream{
-		requestBody:  pw,
-		responseBody: rsp.Body,
-		cancel:       cancel,
-	}
+	stream := newClientCapsuleStream(pw, rsp.Body, cancel)
 	return &h2IpConn{
 		str:       stream,
 		closeChan: make(chan struct{}),
@@ -137,7 +130,7 @@ func authorityFromURL(u *url.URL) string {
 }
 
 type h2IpConn struct {
-	str *h2DatagramStream
+	str datagramStream
 
 	mu sync.Mutex
 
@@ -265,61 +258,4 @@ func calculateIPv4Checksum(header [ipv4HeaderLen]byte) uint16 {
 		sum = (sum & 0xffff) + (sum >> 16)
 	}
 	return ^uint16(sum)
-}
-
-type h2DatagramStream struct {
-	requestBody  *io.PipeWriter
-	responseBody io.ReadCloser
-	cancel       context.CancelFunc
-
-	readMu  sync.Mutex
-	writeMu sync.Mutex
-}
-
-func (s *h2DatagramStream) ReceiveDatagram(_ context.Context) ([]byte, error) {
-	s.readMu.Lock()
-	defer s.readMu.Unlock()
-
-	reader := quicvarint.NewReader(s.responseBody)
-	for {
-		capsuleType, err := quicvarint.Read(reader)
-		if err != nil {
-			return nil, err
-		}
-		payloadLen, err := quicvarint.Read(reader)
-		if err != nil {
-			return nil, err
-		}
-		payload := make([]byte, payloadLen)
-		_, err = io.ReadFull(reader, payload)
-		if err != nil {
-			return nil, err
-		}
-		if capsuleType != h2DatagramCapsuleType {
-			continue
-		}
-		return payload, nil
-	}
-}
-
-func (s *h2DatagramStream) SendDatagram(data []byte) error {
-	frame := make([]byte, 0, quicvarint.Len(h2DatagramCapsuleType)+quicvarint.Len(uint64(len(data)))+len(data))
-	frame = quicvarint.Append(frame, h2DatagramCapsuleType)
-	frame = quicvarint.Append(frame, uint64(len(data)))
-	frame = append(frame, data...)
-
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	_, err := s.requestBody.Write(frame)
-	if err != nil {
-		return fmt.Errorf("connect-ip: failed to send datagram capsule: %w", err)
-	}
-	return nil
-}
-
-func (s *h2DatagramStream) Close() error {
-	_ = s.requestBody.Close()
-	err := s.responseBody.Close()
-	s.cancel()
-	return err
 }

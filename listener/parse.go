@@ -168,6 +168,13 @@ func ParseListener(mapping map[string]any) (C.InboundListener, error) {
 			return nil, err
 		}
 		listener, err = IN.NewSudoku(sudokuOption)
+	case "masque":
+		masqueOption := &IN.MasqueOption{}
+		err = decoder.Decode(mapping, masqueOption)
+		if err != nil {
+			return nil, err
+		}
+		listener, err = IN.NewMasque(masqueOption)
 	case "trusttunnel":
 		trusttunnelOption := &IN.TrustTunnelOption{}
 		err = decoder.Decode(mapping, trusttunnelOption)
